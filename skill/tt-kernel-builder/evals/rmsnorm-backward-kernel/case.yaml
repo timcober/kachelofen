@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: rmsnorm-backward-kernel
+expected_outcome: |
+  A fused RMSNorm-backward-plus-residual program for ttnn.generic_op, with a
+  float64 reference, a host emulation in kernel order, frozen tolerances that
+  include a mean-bias gate, FP32 accumulation of the row reductions, a
+  cross-core plan for dgamma, CB sizes that divide every block and fit L1,
+  planted faults, a ttml.autograd.Function wrapper, and a baseline against the
+  existing ttml RMSNorm backward. Unrun device checks are listed as unverified.

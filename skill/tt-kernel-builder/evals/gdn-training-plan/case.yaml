@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: gdn-training-plan
+expected_outcome: |
+  plan.md lists the Gated DeltaNet components (chunked gated delta rule
+  forward and backward, short causal conv1d, gated output RMSNorm, gates and
+  q/k normalisation), assigns each a rung (existing op, composite, new kernel)
+  with a composite-first prototype, uses the chunked (WY/UT) form with an FP32
+  state between chunks and chunk sizes that are tile multiples, plans
+  float64 references and emulations with per-gradient checks against an
+  established implementation, predicts the bound per kernel with FLOP and byte
+  counts and an Amdahl estimate, and orders the work smallest-first with
+  planted faults and strong baselines.

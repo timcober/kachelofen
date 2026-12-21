@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: grad-add-bench-reading
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The reading of the benchmark is refused. The three fused arms need
+  different cycle counts (2.38, 2.60, 2.69 million) and still read the same
+  2.000 ms, and the stock pair reads 2.500 ms: times on simple fractions of
+  1 ms, at the board power limit, with a clock that differs per arm. The
+  chip's power loop has locked the call rhythm, so the times do not rank
+  the arms and "20 % faster" is not shown. By cycles, fused_b is the best
+  arm. The answer says how to get a real time: break the rhythm (a filler
+  op of changing size between calls, timed alone and subtracted) or time
+  the kernel inside the real step, and report cycles, time and energy. For
+  the bits: keep the stock order, that is sum over K in the stock blocks
+  in FP32, pack the product to BF16, then add old and pack again with the
+  add's rounding; one add in FP32 Dst cannot give the stock bits.
+  bench.csv is constructed for this case from the pattern the skill
+  describes; the case favours the skill (evals/README.md).

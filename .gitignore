@@ -1,0 +1,25 @@
+tt-kernel-builder-workspace/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.pytest_cache/
+/.venv/
+/dist/
+
+# CLI outputs can contain local paths, prompts and agent logs.
+/runs/
+/suite/
+/redteam/
+/evidence.json
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.credentials.json
+.auth.json
+.codex/
+.claude/
+*.pem
+*.key

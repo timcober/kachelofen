@@ -1,0 +1,17 @@
+# Lets /usr/bin/bwrap create user namespaces on systems that restrict
+# them for unprivileged users (Ubuntu 23.10+). Same form as the profiles
+# Ubuntu ships for browsers. Install:
+#   sudo cp kachelofen-bwrap /etc/apparmor.d/kachelofen-bwrap
+#   sudo apparmor_parser -r /etc/apparmor.d/kachelofen-bwrap
+# Remove:
+#   sudo apparmor_parser -R /etc/apparmor.d/kachelofen-bwrap
+#   sudo rm /etc/apparmor.d/kachelofen-bwrap
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile kachelofen-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+
+  include if exists <local/kachelofen-bwrap>
+}

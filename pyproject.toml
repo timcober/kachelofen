@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kachelofen"
+dynamic = ["version"]
+description = "An autonomous kernel workshop for Tenstorrent chips: an AI agent writes TT-Metalium kernels, an independent judge decides."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pytest"]
+
+[project.scripts]
+kachelofen = "kachelofen.__main__:main"
+
+[tool.setuptools]
+packages = ["kachelofen"]
+
+[tool.setuptools.dynamic]
+version = {attr = "kachelofen.__version__"}

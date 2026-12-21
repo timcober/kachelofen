@@ -1,0 +1,14 @@
+{
+  "name": "running-sum-fp32",
+  "kind": "fix",
+  "seeds": [0, 1, 2],
+  "inputs": {"x": {"dtype": "float32"}},
+  "outputs": {"y": {"dtype": "float32"}},
+  "sentinel": 3.0e38,
+  "gate": {"max_rel_l2": 1e-5, "max_abs_bias": null, "max_scale_bias": 1e-5,
+           "max_error_ratio": 10.0},
+  "required_stages": ["static", "host", "sim"],
+  "allowed_ttnn": [],
+  "speed": {"min_speedup": 1.0, "warmup": 3, "repeats": 40},
+  "timeout_s": {"host": 600, "sim": 3600, "device": 900, "speed": 1800}
+}

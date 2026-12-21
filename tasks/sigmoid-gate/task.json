@@ -1,0 +1,46 @@
+{
+  "name": "sigmoid-gate",
+  "kind": "write",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "inputs": {
+    "x": {
+      "dtype": "bfloat16"
+    },
+    "g": {
+      "dtype": "bfloat16"
+    }
+  },
+  "outputs": {
+    "y": {
+      "dtype": "float32"
+    }
+  },
+  "sentinel": 3e+38,
+  "gate": {
+    "max_rel_l2": 0.0001,
+    "max_abs_bias": null,
+    "max_scale_bias": 0.0001,
+    "max_error_ratio": null
+  },
+  "required_stages": [
+    "static",
+    "host",
+    "sim"
+  ],
+  "allowed_ttnn": [],
+  "speed": {
+    "min_speedup": 1.0,
+    "warmup": 3,
+    "repeats": 40
+  },
+  "timeout_s": {
+    "host": 600,
+    "sim": 3600,
+    "device": 900,
+    "speed": 1800
+  }
+}

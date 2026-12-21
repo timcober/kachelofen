@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: fp32-accumulator-debug
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Two causes are found and fixed. (1) The FP32 accumulator and the FP32
+  input go through SrcA/SrcB in the FPU add_tiles, so they are truncated to
+  TF32 (about 10 mantissa bits) every step; the fix keeps the accumulator in
+  FP32 Dst (fp32_dest_acc_en) across tiles, or uses copy_tile with
+  UnpackToDestFp32 for the FP32 CBs plus an SFPU add. (2) The reader pushes
+  blocks of 3 tiles into an input CB of 4 pages, so a block crosses the CB
+  end and overruns it (no wrap); the fix makes the CB a multiple of the
+  block (for example 6 pages) or the block divide the CB. The answer updates
+  the emulation to reproduce the TF32 error, proposes tests with planted
+  faults and a sentinel-filled output, and gives the device commands to run.

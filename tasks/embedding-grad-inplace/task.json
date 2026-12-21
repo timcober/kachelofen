@@ -1,0 +1,14 @@
+{
+  "name": "embedding-grad-inplace",
+  "kind": "write",
+  "seeds": [0, 1, 2, 3],
+  "inputs": {"ids": {"dtype": "uint32", "host": true}, "de": {"dtype": "bfloat16"}, "held": {"dtype": "bfloat16"}},
+  "outputs": {"y": {"dtype": "bfloat16", "inplace": "held"}},
+  "sentinel": 3.0e38,
+  "gate": {"max_rel_l2": 5e-3, "max_abs_bias": null, "max_scale_bias": 2e-3,
+           "max_error_ratio": 1.01, "equal_baseline": true},
+  "required_stages": ["static", "host", "sim"],
+  "allowed_ttnn": [],
+  "speed": {"min_speedup": 1.0, "warmup": 2, "repeats": 8, "check_every": 4},
+  "timeout_s": {"host": 600, "sim": 3600, "device": 900, "speed": 3600}
+}

@@ -1,0 +1,14 @@
+{
+  "name": "matmul-grad-add-wide",
+  "kind": "speed",
+  "seeds": [0, 1, 2, 3, 4],
+  "inputs": {"g": {"dtype": "bfloat16"}, "x": {"dtype": "bfloat16"}, "old": {"dtype": "bfloat16"}},
+  "outputs": {"y": {"dtype": "bfloat16"}},
+  "sentinel": 3.0e38,
+  "gate": {"max_rel_l2": 5e-3, "max_abs_bias": null, "max_scale_bias": 2e-3,
+           "max_error_ratio": 1.01, "equal_baseline": true},
+  "required_stages": ["static", "host", "sim"],
+  "allowed_ttnn": [],
+  "speed": {"min_speedup": 0.0, "min_sustained_speedup": 1.0, "sustained_s": 1.5, "warmup": 2, "repeats": 8, "arm_repeats": 4, "check_every": 4},
+  "timeout_s": {"host": 600, "sim": 3600, "device": 900, "speed": 3600}
+}
