@@ -6,26 +6,69 @@
  |_|\_\__,_|___/_| |_|\___|_|\___/|_|  \___|_| |_|
 ```
 
-**Tiles in, heat out.** Kachelofen lets an AI agent write kernels for
-Tenstorrent chips. A separate judge checks their results and can measure
-speed on a chip. You describe the kernel. The agent
-writes it, the judge runs it on a simulator or a chip, the failures go back
-to the agent, and the loop repeats until the kernel passes or the budget
-runs out.
+# Kachelofen
 
-*A Kachelofen is the tiled stove of German living rooms: a box of tiles
-that gets very hot and keeps going all night. A Tenstorrent kernel is a
-box of 32 × 32 tiles that should get very hot too. In German slang,
-"kacheln" also means to floor it.*
+**Tiles in, heat out.** Write, repair, and benchmark TT-Metalium kernels
+for Tenstorrent Blackhole with Claude Code, OpenAI Codex CLI, or another
+command-line agent. A separate judge checks the output against a frozen
+reference and sends failures back to the agent for the next round.
 
-```console
-$ kachelofen
-  1) Write a new kernel from a reference
-  2) Fix a kernel that gives wrong results
-  3) Make a correct kernel faster
-  4) Run the agent on a task folder I already have
-What do you want to do [1]:
+Start with the **Linux host demo** below. It runs without a chip, simulator,
+or model account. Use [ttsim](#the-simulator) to check device results and
+a physical chip to measure speed. Run only trusted code. Review the
+[sandbox limits](#the-sandbox) before giving an agent access.
+
+[Save a result](#save-your-first-result) · [Run an agent](#the-direct-way) ·
+[Codex CLI](#openai-codex-cli) · [Compatibility](#agent-compatibility) ·
+[Report a test](https://github.com/timcober/kachelofen/issues/new?template=test-report.md)
+
+## Quick start
+
+The beta application is **Kachelofen 0.1.0**. It bundles the independently
+versioned **tt-kernel-builder 0.4.1** skill. Use `kachelofen --version`
+to record both versions and the checkout HEAD when available.
+
+### Try the judge without a chip or an agent
+
+On Linux, use Python 3.10 or later. Install from source so the judge
+can find the bundled skill scripts. If your Python lacks `venv` or
+`ensurepip`, use the `uv` option below after cloning.
+
+```bash
+git clone https://github.com/timcober/kachelofen
+cd kachelofen
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -e .
+kachelofen doctor --json
+kachelofen demo
 ```
+
+<details>
+<summary>Install with uv from the repository directory</summary>
+
+```bash
+uv venv .venv
+source .venv/bin/activate
+uv pip install -e .
+kachelofen doctor --json
+kachelofen demo
+```
+
+</details>
+
+With only Python and the installed dependencies, expect `static` and `host`
+in `stages_here`. The demo runs the judge twice in a temporary directory.
+It first checks a square operation. It then changes the host emulator to
+double the input. The demo succeeds only when the judge catches that error.
+
+```text
+square: static pass, host pass
+double instead of square: static pass, host fail (expected host:gate)
+Host checks complete. Device correctness and speed remain untested.
+```
+
+Next, [save the evidence for a passing task](#save-your-first-result).
 
 ## Why
 
@@ -43,12 +86,21 @@ is a kernel. Kachelofen keeps the agent and the judgement apart:
 - The agent gets a task, a work folder and the `tt-kernel-builder`
   skill: the program model, pitfalls found on real chips, numerics,
   templates and checking scripts.
-- The judge runs on a clean copy that the agent never touches. It
-  compares against a frozen float64 reference and a stock-ttnn baseline.
+- The judge checks a snapshot of the submission against a frozen
+  float64 reference. Some tasks also require a stock TT-NN baseline.
   It fills outputs with a sentinel, so unwritten tiles show. It rejects
   library ops, host round trips and edits to frozen files.
 
 ## What it has done so far
+
+**Beta checks.** On Blackhole ttsim v1.10.12, a script supplied bundled
+solutions for four tasks twice each. All eight runs passed. Disabling
+the kernel produced incorrect outputs in every run. These checks cover
+the simulator workflow. See [agent compatibility](#agent-compatibility)
+for live trials.
+
+<details>
+<summary>Earlier agent trials, simulator checks and single-chip results</summary>
 
 The first results are single runs, then two suites, then a chip. Costs are the
 API-equivalent figures Claude Code reports per run (list prices of the
@@ -109,46 +161,15 @@ slower one as slower. The wrong control failed and both right controls
 passed. This is one batch on one chip. [TODO.md](TODO.md) lists everything that is not
 tested, and how you can test it and report.
 
+</details>
+
 ## Contribute
 
 See [how to contribute](CONTRIBUTING.md) for a host-only test run, small
 first changes and how to report a failed run. The [release checklist](TODO.md#release-priorities)
 tracks agent support and open work.
 
-## Quick start
-
-The beta application is **Kachelofen 0.1.0**. It bundles the independently
-versioned **tt-kernel-builder 0.4.1** skill. Use `kachelofen --version`
-to record both versions and the checkout HEAD when available.
-
-### Try the judge without a chip or an agent
-
-On a Linux workstation, use Python 3.10 or later with the `venv` module.
-Install from source so the judge can find the bundled skill scripts.
-
-```bash
-git clone https://github.com/timcober/kachelofen
-cd kachelofen
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -e .
-kachelofen doctor --json
-kachelofen demo
-```
-
-If your Python lacks `venv` or `ensurepip`, you can use `uv venv .venv`,
-activate it as above and install with `uv pip install -e .`.
-
-With only Python and the installed dependencies, expect `static` and `host`
-in `stages_here`. The demo runs the judge twice in a temporary directory.
-It first checks a square operation. It then changes the host emulator to
-double the input. The demo succeeds only when the judge catches that error.
-
-```text
-square: static pass, host pass
-double instead of square: static pass, host fail (expected host:gate)
-Host checks complete. Device correctness and speed remain untested.
-```
+## Workflows
 
 ### Save your first result
 
@@ -221,6 +242,15 @@ it how to install the tool, evaluate the request, talk to you, and build.
 
 ### The guided way
 
+```console
+$ kachelofen
+  1) Write a new kernel from a reference
+  2) Fix a kernel that gives wrong results
+  3) Make a correct kernel faster
+  4) Run the agent on a task folder I already have
+What do you want to do [1]:
+```
+
 Type `kachelofen` and answer the questions. It asks:
 
 - what to build (write, fix or speed up);
@@ -236,11 +266,15 @@ the same, so next time you can skip the questions.
 
 ### The direct way
 
+This example uses your signed-in Claude Code account. Start in a TT-NN
+environment with `TT_METAL_HOME` set. Run `kachelofen sim env` and set
+`SIM_HOME` to the printed `TT_METAL_SIMULATOR_HOME` directory.
+
 ```bash
 kachelofen loop tasks/sigmoid-gate \
   --agent-cmd "claude -p --output-format stream-json --verbose \
                --allowedTools Read Edit Write Glob Grep Skill 'Bash(python3:*)'" \
-  --stages static,host,sim --sim-home ~/.cache/kachelofen/ttsim/v1.10.12/sim-libttsim_bh \
+  --stages static,host,sim --sim-home "${SIM_HOME:?set SIM_HOME first}" \
   --rounds 4
 ```
 
@@ -565,6 +599,13 @@ contrib/           container wrapper for the judge, sandbox for the agent
 tests/             host tests (no chip, no model)
 DESIGN.md          interfaces and failure classes
 ```
+
+## About the name
+
+*A Kachelofen is the tiled stove of German living rooms: a box of tiles
+that gets very hot and keeps going all night. A Tenstorrent kernel is a
+box of 32 × 32 tiles that should get very hot too. In German slang,
+"kacheln" also means to floor it.*
 
 ## License
 

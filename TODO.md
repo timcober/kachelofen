@@ -57,7 +57,7 @@ changing a workload or the skill.
   installed demo and 73 focused tests passed on Python 3.10.19, 3.11.14,
   3.12.12 and 3.13.5. All 14 exports matched their Git source files
   byte for byte. All 14 SHA-256 manifests verified.
-- [x] **S** Full host suite on 21 Dec. All 910 tests passed. The two
+- [x] **S** Full host suite on 21 Dec. All 911 tests passed. The two
   warnings came from intentional nonfinite and overflow cases in tasklint.
 - [ ] **S** At tag time, compare the published archive checksum with the
   local release file. Repeat the demo and single-task export on the download.
@@ -75,7 +75,7 @@ changing a workload or the skill.
   timings, failure classes, numerical cases and speedup where present.
 - [x] **S** Add a short walkthrough, bug and feature templates, and
   private reporting instructions.
-- [ ] **S** Enable a private reporting channel on GitHub and verify it.
+- [x] **S** Verified private vulnerability reporting on GitHub.
 - [x] **M** Live repair at `a66313f`. Codex and Claude each repaired
   `residual-add-fp32` in round one. Both corrected the reader block
   offset. All six simulator output hashes matched independent FP32 sums.
@@ -160,7 +160,8 @@ changing a workload or the skill.
   3.10.19, 3.11.14, 3.12.12 and 3.13.5. Checked the license files, local
   documentation links and default output exclusions.
 - [ ] **On GitHub**. Check the hosted test matrix at the intended commit.
-  Verify the Test report issue form and links as a visitor. Recheck the
+  The public README and test report template loaded as a visitor.
+  GitHub required sign-in to submit a report. Recheck the
   release notes and version before tagging. Keep simulator and device claims
   scoped to the configurations tested.
 

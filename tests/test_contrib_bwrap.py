@@ -1,8 +1,9 @@
 """contrib/bwrap-agent.sh with a fake bwrap (host only; the real sandbox
 needs user namespaces and is checked on the target machine)."""
-import os
 import subprocess
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).parents[1] / 'contrib' / 'bwrap-agent.sh'
 
@@ -56,20 +57,31 @@ def test_missing_login_file_stops(tmp_path):
     assert p.returncode == 2 and 'no login file' in p.stderr
 
 
-def test_resolver_folder_under_run_is_bound():
-    """On this host /etc/resolv.conf may link into /run, which is a tmpfs inside."""
-    import tempfile
-    rc = os.path.realpath('/etc/resolv.conf')
-    with tempfile.TemporaryDirectory() as d:
-        p, _ = run(Path(d), 'true')
+@pytest.mark.parametrize('rc', ['/etc/resolv.conf', '/run/systemd/resolve/stub-resolv.conf'])
+def test_resolver_folder_under_run_is_bound(tmp_path, rc):
+    # Exercise both layouts regardless of the CI runner's resolver.
+    fake = tmp_path / 'bin' / 'readlink'
+    fake.parent.mkdir()
+    fake.write_text(f"""#!/bin/sh
+if [ "$2" = /etc/resolv.conf ]; then
+    echo {rc}
+else
+    exec /usr/bin/readlink "$@"
+fi
+""")
+    fake.chmod(0o755)
+    p, _ = run(tmp_path, 'true')
+    assert p.returncode == 0, p.stderr
     a = [x[1:-1] for x in p.stdout.splitlines()]
     pairs = list(zip(a, a[1:], a[2:]))
-    folder = os.path.dirname(rc)
+    assert pairs.count(('--ro-bind', '/etc', '/etc')) == 1
+    mounts = [pair for pair in pairs if pair[0] == '--ro-bind' and pair[1].startswith('/run/')]
     if rc.startswith('/run/'):
-        assert ('--ro-bind', folder, folder) in pairs
-        assert a.index('/run') < a.index(folder)  # after the tmpfs, not hidden by it
+        folder = str(Path(rc).parent)
+        assert mounts == [('--ro-bind', folder, folder)]
+        assert list(zip(a, a[1:])).index(('--tmpfs', '/run')) < pairs.index(mounts[0])
     else:
-        assert all(x != '--ro-bind' or y != folder for x, y, _ in pairs)
+        assert mounts == []
 
 
 def test_skill_eval_cases_are_hidden(tmp_path):
