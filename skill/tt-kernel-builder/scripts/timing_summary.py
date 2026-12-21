@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Summarise step or kernel times per arm, and compare two arms.
 
-    python timing_summary.py times.json --baseline old --candidate new \
+    python3 timing_summary.py times.json --baseline old --candidate new \
         [--baseline-after old2] [--bimodal 0.02]
 
 times.json maps each arm to a list of processes, each a list of times

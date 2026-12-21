@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check tt-metal runtime switches before a run.
 
-    python env_check.py            # checks the current environment
-    python env_check.py --timed    # also flags debug tools in a timed run
+    python3 env_check.py            # checks the current environment
+    python3 env_check.py --timed    # also flags debug tools in a timed run
 
 Flags three mistakes:
 1. A presence switch set to an "off" value. tt-metal turns these on when

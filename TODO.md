@@ -26,8 +26,9 @@ changing a workload or the skill.
 
 - [x] **S** Generate embedding IDs and transcript events synthetically.
   Keep the original data and internal development history out of releases.
-- [ ] **S** Verify the final release on the simulator. Keep pre-release
-  agent evaluations separate from checks of the published source.
+- [x] **S** Release control at `652a32c`. All six square outputs matched
+  exactly on Blackhole ttsim. The disabled kernel produced wrong outputs.
+  Repeat this control at the revision selected for the tag.
 
 - [x] **M** Fix false agent credit on a passing host emulator. At
   `93c5b30`, a scripted agent that only created `candidate/note.txt`
@@ -56,7 +57,7 @@ changing a workload or the skill.
   installed demo and 73 focused tests passed on Python 3.10.19, 3.11.14,
   3.12.12 and 3.13.5. All 14 exports matched their Git source files
   byte for byte. All 14 SHA-256 manifests verified.
-- [x] **S** Full host suite on 21 Dec. All 908 tests passed. The two
+- [x] **S** Full host suite on 21 Dec. All 910 tests passed. The two
   warnings came from intentional nonfinite and overflow cases in tasklint.
 - [ ] **S** At tag time, compare the published archive checksum with the
   local release file. Repeat the demo and single-task export on the download.
@@ -96,11 +97,14 @@ changing a workload or the skill.
 - [x] **S** Replay the include-only edit at `020a908`. Only `gate.cpp`
   earned credit. The snapshot and all six simulator output hashes matched
   the assisted repair. Exclude this scripted control from agent comparisons.
-- [ ] **S** Use `python3` in Linux skill examples and support `cb_plan.py -h`.
-  Codex recovered from three missing `python` commands and one failed help
-  request in the live write. Check both commands in a Python 3-only shell.
-- [ ] **S** Check the revised section 1 command in a clean shell with
-  TT-NN installed. Confirm the report records the selected simulator.
+- [x] **S** Linux skill examples use `python3`. Both `cb_plan.py -h`
+  and `--help` print usage and exit successfully. The JSON example passed
+  in a shell with only `python3` on PATH.
+- [x] **S** Ran the section 1 command in a clean Linux shell with TT-NN
+  and Python 3.10.19. A scripted command copied the bundled solutions.
+  All four tasks passed twice in round one. Each report identified the
+  selected Blackhole ttsim v1.10.12 library by SHA-256. All eight negative
+  replays produced wrong outputs. Exclude these runs from agent scores.
 - [ ] **M** Record a 30–60 second terminal demo of a real repair. Show
   the first failure, agent edit, simulator pass and evidence summary.
 - [ ] **S** Ask an external tester to install the ZIP on a clean machine.

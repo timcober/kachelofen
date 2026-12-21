@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Floors for one kernel call, and the fraction a measured time reaches.
 
-    python roofline.py --bytes 67108864 --flops 0 --sfpu-tile-passes 0 \
+    python3 roofline.py --bytes 67108864 --flops 0 --sfpu-tile-passes 0 \
         --cores 120 --measured-ms 0.21 [--fidelity HiFi4] [--dram-gbs 512]
 
 --bytes            DRAM bytes read + written per call at --dram-gbs (count

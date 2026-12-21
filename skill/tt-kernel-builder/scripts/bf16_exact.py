@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List test constants that are exactly representable in BF16.
 
-    python bf16_exact.py 0.5 0.3 1e-3 300
+    python3 bf16_exact.py 0.5 0.3 1e-3 300
 
 A constant that is exact in BF16 (0.5, 0.25, small integers) gives the same
 bits whether the kernel multiplies in FP32 or the reference rounds the

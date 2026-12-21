@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a work split over cores and the factorability of tile counts.
 
-    python split_check.py --units 128 --cores 120 [--dims 1571 64]
+    python3 split_check.py --units 128 --cores 120 [--dims 1571 64]
 
 --units  work units (tile-rows, tiles, heads) the op splits over cores
 --cores  cores in the grid (read the device grid; never assume it)

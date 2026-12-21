@@ -49,7 +49,7 @@ export TT_METAL_SIMULATOR=$HOME/sim/libttsim_bh.so
 export TT_METAL_SLOW_DISPATCH_MODE=1      # recommended by ttsim
 export TT_METAL_DISABLE_SFPLOADMACRO=1    # SFPLOADMACRO not simulated
 # 3. Run the same device tests as for the chip, on small shapes:
-python -m pytest -rs tests/test_kernel.py -k device
+python3 -m pytest -rs tests/test_kernel.py -k device
 ```
 
 - A tt-metal build (with ttnn for Python tests) is needed, but no chip,

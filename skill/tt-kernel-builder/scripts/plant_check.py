@@ -13,11 +13,11 @@ Plants file (JSON):
    "file": "my_kernel.py",
    "old": "for t in range(0, n, block):",
    "new": "for t in range(0, n - block, block):",
-   "test": "python -m pytest -q tests/test_my_kernel.py::test_emulation_matches_reference"}
+   "test": "python3 -m pytest -q tests/test_my_kernel.py::test_emulation_matches_reference"}
 ]
 
 Usage:
-    python plant_check.py PROJECT_DIR plants.json [--control "pytest -q tests"]
+    python3 plant_check.py PROJECT_DIR plants.json [--control "pytest -q tests"]
 
 Exit code 0 only if the control passes and every plant fails its test.
 PYTHONDONTWRITEBYTECODE=1 is set for every run: a same-size edit can

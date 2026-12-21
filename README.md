@@ -131,7 +131,7 @@ git clone https://github.com/timcober/kachelofen
 cd kachelofen
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e .
+python3 -m pip install -e .
 kachelofen doctor --json
 kachelofen demo
 ```
@@ -239,7 +239,7 @@ the same, so next time you can skip the questions.
 ```bash
 kachelofen loop tasks/sigmoid-gate \
   --agent-cmd "claude -p --output-format stream-json --verbose \
-               --allowedTools Read Edit Write Glob Grep Skill 'Bash(python:*)'" \
+               --allowedTools Read Edit Write Glob Grep Skill 'Bash(python3:*)'" \
   --stages static,host,sim --sim-home ~/.cache/kachelofen/ttsim/v1.10.12/sim-libttsim_bh \
   --rounds 4
 ```
@@ -454,7 +454,7 @@ without evaluation cases in `skill/`, and a separate `judge/` tree with
 the runtime, comparison scripts and container wrapper. It leaves out
 known solutions, other tasks, repository tests, Git history and run logs.
 Keep outputs outside `judge/`. To use the exported Python package, run
-`python -m kachelofen` from `judge/` with the dependencies installed.
+`python3 -m kachelofen` from `judge/` with the dependencies installed.
 
 For Codex, use `--skill-dir skill/tt-kernel-builder` with `loop` or
 `suite` from the trial directory. From inside `judge/`, use

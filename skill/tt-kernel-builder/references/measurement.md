@@ -199,12 +199,12 @@ skill (github.com/tenstorrent/skills). Check flag names at your pin.
 
 ## 7. Tracy
 
-- Run `python -m tracy` with `--check-exit-code`. Without it the profiler
+- Run `python3 -m tracy` with `--check-exit-code`. Without it the profiler
   can exit 0 although the workload never ran.
 - Check that a capture covers the whole workload: compare captured call
   counts with the expected ones. Reuse zone names to limit source locations.
 - Do a short dry pass of the profiled command first. Under
-  `python -m tracy` the script is not `sys.modules['__main__']`, so code
+  `python3 -m tracy` the script is not `sys.modules['__main__']`, so code
   that imports `__main__` breaks.
 - Check whether your build has Tracy enabled (`ENABLE_TRACY` in
   `CMakeCache.txt`). Measure overhead even with no profiler connected.

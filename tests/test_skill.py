@@ -150,6 +150,15 @@ def test_compare_catches_known_bad(fault):
 
 # ------------------------------------------------------------ cb_plan.py
 
+@pytest.mark.parametrize('flag', ['-h', '--help'])
+def test_cb_plan_help(flag):
+    result = subprocess.run([sys.executable, cb_plan.__file__, flag],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert 'Usage: python3 cb_plan.py plan.json' in result.stdout
+    assert not result.stderr
+
+
 def test_cb_plan_flags_block_not_dividing_cb():
     plan = {'cbs': [{'name': 'in', 'index': 0, 'format': 'fp32', 'pages': 4, 'blocks': [3, 1]}]}
     problems, _ = cb_plan.check(plan)

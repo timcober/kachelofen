@@ -11,6 +11,8 @@ run on the cases in `skill/tt-kernel-builder/evals/` is not released.
 The application version comes from `kachelofen.__version__`. Earlier
 numbered releases below refer to the skill. This beta bundles skill 0.4.1.
 
+- Linux skill examples use `python3`. The circular-buffer planner accepts
+  `-h` and `--help` and prints a runnable JSON example.
 - Stage the skill for Codex with `--skill-dir` and record confirmed
   document reads separately from Claude skill calls.
 - Count edits to external C++ kernels submitted through `generic_op`.

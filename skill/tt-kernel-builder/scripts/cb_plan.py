@@ -3,17 +3,21 @@
 
 Plan file (JSON):
 {
-  "arch": "blackhole",                 # optional; picks the default free L1
-  "l1_free_bytes": 1461248,            # optional; overrides the default
+  "arch": "blackhole",
+  "l1_free_bytes": 1461248,
   "fp32_dest_acc_en": true,
   "dst_full_sync_en": false,
-  "dst_tiles_used": 3,                 # max Dst tiles live in one block
+  "dst_tiles_used": 3,
   "cbs": [
     {"name": "in",  "index": 0,  "format": "bf16", "pages": 8,
-     "blocks": [4, 1]},               # every push/pop size used on this CB
+     "blocks": [4, 1]},
     {"name": "acc", "index": 24, "format": "fp32", "pages": 1, "blocks": [1]}
   ]
 }
+
+Set blocks to all push and pop sizes for each CB. Set dst_tiles_used to
+the maximum number of live Dst tiles in one block. The optional arch
+selects a default L1 budget. Use l1_free_bytes to override that budget.
 
 Default free L1 per core: Blackhole 1427 KiB (1536 KiB of L1 minus the
 region below the allocator base, from tt-metal's dev_mem_map.h of late
@@ -27,7 +31,7 @@ are unique; total L1 fits; Dst tiles fit the mode (16-bit: 8 half sync,
 16 full; 32-bit: 4 half, 8 full). Prints a suggested page count (lcm of
 the block sizes times 2) for any CB that fails.
 
-Usage: python cb_plan.py plan.json      (exit 0 = all checks pass)
+Usage: python3 cb_plan.py plan.json      (exit 0 = all checks pass)
 """
 import json
 import math
@@ -75,6 +79,9 @@ def check(plan):
 
 
 def main(argv):
+    if len(argv) == 2 and argv[1] in ('-h', '--help'):
+        print(__doc__)
+        return 0
     if len(argv) != 2:
         print(__doc__)
         return 2

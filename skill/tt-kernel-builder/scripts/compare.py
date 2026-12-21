@@ -7,7 +7,7 @@ Usage as a library:
     check(r, max_abs=..., max_rel_l2=..., max_abs_bias=..., max_ulp=...)
 
 Usage from the shell (arrays saved with numpy.save):
-    python compare.py actual.npy expected.npy [--reference ref.npy]
+    python3 compare.py actual.npy expected.npy [--reference ref.npy]
         [--sentinel 3.0] [--bf16] [--max-rel-l2 1e-3] [--max-ulp 1]
         [--max-abs-bias 1e-6] [--max-scale-bias 1e-3]
 
