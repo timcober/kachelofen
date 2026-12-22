@@ -5,6 +5,8 @@ title: "Test report: "
 labels: test-report
 ---
 
+This issue is public. Use SECURITY.md for sensitive reports.
+
 **TODO.md item** (section and item, or "new"):
 
 **Result in one line** (passed / failed / partly, and what):
@@ -15,14 +17,14 @@ labels: test-report
 - Python version and OS:
 - Agent CLI version, model and mode (live, scripted or no agent):
 - Skill version, if available, and whether use was observed:
-- Judge stages that ran (static, host, sim, device, speed):
+- Judge stages that ran (static, host, descriptor, sim, device, speed):
 - Simulator version (`kachelofen sim env`), or chip and tt-metal commit:
-- Output of `kachelofen doctor`:
+- Relevant doctor results, with paths and identifiers removed:
 
 ## What you ran
 
 ```bash
-# the exact command
+# a minimal command with private values removed
 ```
 
 ## What happened

@@ -24,7 +24,7 @@ from . import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
 FROZEN = ('task.json', 'task.md', 'reference.py', 'baseline.py')
-ORDER = ('static', 'host', 'sim', 'device', 'speed')
+ORDER = ('static', 'host', 'descriptor', 'sim', 'device', 'speed')
 UB_MARKERS = ('UndefinedBehavior', 'UnpredictableValue')
 IGNORE = shutil.ignore_patterns('__pycache__', '*.pyc', '.pytest_cache')
 
@@ -218,6 +218,9 @@ def run_stage(stage, clean, timeout, env):
             r = stages.stage_static(clean, task)
         elif stage == 'host':
             r = stages.stage_host(clean, task, spawn)
+        elif stage == 'descriptor':
+            from . import descriptor
+            r = descriptor.stage(clean, task, spawn)
         elif stage in ('sim', 'device'):
             r = stages.stage_device(clean, task, stage, spawn)
         elif stage == 'speed':
@@ -229,8 +232,7 @@ def run_stage(stage, clean, timeout, env):
     except Stop as e:
         failures, metrics, status = [e.failure], {}, e.status
     except Exception:
-        failures, metrics, status = [{'class': f'{stage}:error',
-                                      'message': traceback.format_exc(limit=8)[:2000]}], {}, 'error'
+        failures, metrics, status = [stages.fail(f'{stage}:error', traceback.format_exc(limit=8))], {}, 'error'
     r = {'stage': stage, 'status': status, 'failures': failures, 'metrics': metrics,
          'seconds': round(time.time() - t0, 3)}
     if stage in ('sim', 'device'):
@@ -271,7 +273,7 @@ def check(work, frozen=None, stages=None, out=None, sim_home=None, extra_path=()
     frozen = Path(frozen).resolve() if frozen else work
     task = json.loads((frozen / 'task.json').read_text())
     required = list(stages or task.get('required_stages', ['static', 'host']))
-    timeouts = {'static': 120, 'host': 600, 'sim': 3600, 'device': 900, 'speed': 1800}
+    timeouts = {'static': 120, 'host': 600, 'descriptor': 120, 'sim': 3600, 'device': 900, 'speed': 1800}
     timeouts.update(task.get('timeout_s', {}))
     ev = {'kachelofen': __version__, 'time': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
           'task': task.get('name'), 'work': str(work), 'frozen': str(frozen),
@@ -318,6 +320,8 @@ def check(work, frozen=None, stages=None, out=None, sim_home=None, extra_path=()
     status = {r['stage']: r['status'] for r in ev['stages']}
     ok = all(status.get(s) == 'pass' for s in required) and not integrity
     ev['verdict'] = 'pass' if ok else 'fail'
+    if status.get('host') == 'incomplete' and not integrity:
+        ev['verdict'] = 'incomplete'
     ev['verification'] = verification(ev)
     if ok and 'host' in required and ev['verification'] == 'STRUCTURE_ONLY':
         host = next(r for r in ev['stages'] if r['stage'] == 'host')
@@ -331,13 +335,82 @@ def check(work, frozen=None, stages=None, out=None, sim_home=None, extra_path=()
     return ev
 
 
+def coverage(ev):
+    """Separate the candidate's tests, emulator comparisons and kernel checks."""
+    rows = {r['stage']: r for r in ev['stages']}
+
+    def status(name):
+        value = rows.get(name, {}).get('status', 'not-run')
+        return 'skipped' if value == 'not-run' else value
+
+    refs = [r.get('metrics', {}).get('reference_cases') for r in rows.values()]
+    n = next((v for v in refs if v is not None), None)
+    if n is None:
+        ran = any('emulation' in r.get('metrics', {}) or
+                  (r['stage'] in ('device', 'sim') and r['status'] == 'pass')
+                  for r in rows.values())
+        n = 'unknown' if ran else 'skipped'
+    yield f'Reference cases: {n}'
+    host = rows.get('host', {})
+    metrics = host.get('metrics', {})
+    counts = metrics.get('own_tests', {})
+    tests = ', '.join(f'{n} {name}' for name, n in counts.items())
+    names = ', '.join(metrics.get('test_names', []))
+    problems = {f['class'] for f in host.get('failures', [])}
+    if not tests:
+        tests = 'unavailable' if 'host:no-tests' in problems else status('host')
+        if tests == 'pass':
+            tests = 'unknown'
+    yield 'Candidate tests: ' + tests + (f' ({names})' if names else '')
+    if status('host') == 'incomplete' and 'host:padding-unavailable' in problems:
+        emulator = 'incomplete'
+    elif 'emulation' in metrics:
+        emulator = 'fail' if problems - {'host:no-tests', 'host:own-tests'} else 'pass'
+    elif 'host:error' in problems:
+        emulator = 'error'
+    else:
+        emulator = 'unavailable' if 'host:missing-emulation' in problems else 'skipped'
+    yield 'Emulator: ' + emulator
+    yield f"Emulator comparisons: {len(metrics.get('emulation', {}))}"
+    for key, result in metrics.get('emulation', {}).items():
+        if 'checked_shape' in result:
+            line = (f"Host {key}: {result['scope']} {result['checked_shape']}, "
+                    f"logical {result['logical_shape']}, padded {result['padded_shape']}")
+            if 'bits' in result:
+                line += (f", {result['bits']}, {result['different_words']} differing words, "
+                         f"{result['signed_zeros']} signed-zero differences")
+                if result['different_words']:
+                    line += f", first at {result['first_difference']}"
+            yield line
+    desc = rows.get('descriptor', {}).get('metrics', {})
+    detail = ''
+    if desc.get('grid'):
+        x, y = desc['grid']
+        detail = f" ({desc['model']}, {x}x{y}, seed {desc['seed']})"
+    yield 'Descriptor: ' + status('descriptor') + detail
+    yield 'Scalar C++ replay: ' + status('scalar')
+    yield 'Simulator: ' + status('sim')
+    yield 'Device: ' + status('device')
+    yield 'Performance: ' + status('speed')
+    passed = [r['stage'] for r in ev['stages']
+              if r['stage'] in ('sim', 'device', 'speed') and r['status'] == 'pass']
+    if any(r['stage'] == 'integrity' for r in ev['stages']):
+        passed = []
+    yield 'Kernel execution: ' + (', '.join(passed) if passed else 'unverified')
+
+
 def summary(ev):
+    from .stages import diagnostic
     lines = [f"verdict {ev['verdict']}  task {ev['task']}  kachelofen {ev['kachelofen']}"]
     lines.append(ev.get('verification') or verification(ev))
+    lines.extend(coverage(ev))
     for r in ev['stages']:
         lines.append(f"  {r['stage']:9} {r['status']:11} {r['seconds']:8.1f} s")
         for f in r['failures'][:5]:
-            lines.append(f"    {f['class']}: {f['message'].splitlines()[0][:160]}")
+            msg = f['message']
+            cause = diagnostic(msg)
+            detail = cause.group(0) if cause else msg.partition('\n')[0]
+            lines.append(f"    {f['class']}: {detail[:160]}")
     return '\n'.join(lines)
 
 
@@ -348,16 +421,20 @@ def markdown(ev):
              f"Kachelofen {ev['kachelofen']} · Python {ev['python']}", '',
              '| Stage | Status | Seconds | Failure classes |', '|---|---|---:|---|']
     cases = []
+    speed = []
     for r in ev['stages']:
         stage = r['stage']
         errors = ', '.join(sorted({f['class'] for f in r['failures']}))
         lines.append(f"| {stage} | {r['status']} | {r['seconds']} | {errors} |")
         metrics = r['metrics']
         if stage == 'speed' and 'speedup' in metrics:
-            lines.extend(['', f"Measured speedup {metrics['speedup']}×"])
+            speed.append(f"Measured speedup {metrics['speedup']}×")
         for name, result in metrics.get('emulation', metrics).items():
             if isinstance(result, dict) and 'rel_l2' in result:
                 cases.append(f"| {stage} | {name} | {result['rel_l2']} | {result['max_abs']} |")
+    lines.extend(['', *('- ' + item for item in coverage(ev))])
+    if speed:
+        lines.extend(['', *speed])
     if cases:
         lines.extend(['', '| Stage | Output/case | rel_l2 | max_abs |', '|---|---|---:|---:|', *cases])
     return '\n'.join(lines)

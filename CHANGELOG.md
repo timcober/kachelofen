@@ -6,6 +6,24 @@ patch = wording or tuning; minor = a new step, reference, script or
 template; major = a rebuilt workflow. A content change without an eval
 run on the cases in `skill/tt-kernel-builder/evals/` is not released.
 
+## Pending maintenance changes
+
+- Add per-output host word and extent checks. Distinguish missing padding
+  from incorrect padding. Preserve existing numerical gates.
+- Run a clean emulator and five single-edit faults. Save source hashes,
+  expected and observed failure classes and a pinned host environment.
+
+- Report reference counts, candidate test names and individual check status.
+- Add an optional host descriptor stage for dense elementwise tile programs.
+- Add a standalone scalar C++ replay example with two output buffers.
+
+- Check shapes before flattening. Compare NaN and signed infinity by position.
+- Separate candidate tests, emulator comparisons and kernel verification in
+  reports. Keep speed details below the complete stage table.
+- Retain compiler diagnostics and Python exceptions in truncated logs.
+- Reject missing judge paths before starting the container. Allow a script
+  to take `check` as an argument.
+
 ## Application 0.1.0 beta (unreleased)
 
 The application version comes from `kachelofen.__version__`. Earlier

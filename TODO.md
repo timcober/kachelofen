@@ -13,6 +13,9 @@ if you want that.
 The first goal is a GitHub beta that others can install, test and improve.
 Use host fixtures for development. Record the version and task for each run.
 
+See the [proposed maintenance roadmap](todo/README.md) for judge fixes,
+verification coverage, evidence, packaging and isolation checks after the beta.
+
 ### 0.1.0 beta checklist
 
 P0 items block the release. P1 items help new users. P2 items can wait.
@@ -23,6 +26,15 @@ history starts with the sanitized source. Repeat simulator checks when
 changing a workload or the skill.
 
 #### P0 · Release checks
+
+- [x] **Local working tree, 22 Dec.** The 219 selected host tests passed
+  on Python 3.12.12. The two warnings were expected in tasklint.
+  The extracted source passed the [host check](contrib/check-beta.sh)
+  on Python 3.10.19, 3.11.0rc1, 3.12.12 and 3.13.5. Repeat stable 3.11
+  on the hosted matrix. These results cover the local source only.
+- [ ] **Before accepting untrusted submissions**, obtain the independent
+  review described in [SECURITY.md](SECURITY.md). Keep this beta limited
+  to trusted inputs.
 
 - [x] **S** Generate embedding IDs and transcript events synthetically.
   Keep the original data and internal development history out of releases.

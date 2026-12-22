@@ -203,3 +203,27 @@ def test_device_list_is_refused(tmp_path, monkeypatch):
 def test_no_chip_is_bound_by_default(tmp_path):
     _, a = _fake_run(tmp_path, ['check', '/w', '--out', '/r/ev.json'], contain=True)
     assert not any('/dev/tenstorrent' in x or 'VISIBLE' in x or 'KACHELOFEN_DEVICE' in x for x in a)
+
+
+@pytest.mark.parametrize('flag', ['check', '--path', '--frozen', '--out'])
+@pytest.mark.parametrize('tail', [[], ['--stages', 'host'], ['']])
+@pytest.mark.parametrize('contain', [True, False])
+def test_missing_path_stops_before_launcher(tmp_path, flag, tail, contain):
+    args = [] if flag == 'check' else ['check', '/work']
+    p, seen = _fake_run(tmp_path, args + [flag] + tail, contain=contain)
+    assert p.returncode == 2 and 'usage:' in p.stderr and flag in p.stderr
+    assert seen == []
+
+
+def test_custom_script_check_argument_is_data(tmp_path):
+    args = ['/work/entry.py', 'check']
+    p, seen = _fake_run(tmp_path, args, contain=True)
+    assert p.returncode == 0 and seen[-2:] == args
+
+
+def test_path_binds_keep_spaces_and_repeated_options(tmp_path):
+    args = ['check', '/some work', '--path', '/one', '--path', '/two']
+    p, seen = _fake_run(tmp_path, args, contain=True)
+    assert p.returncode == 0 and seen[-len(args):] == args
+    for folder in ('/some work', '/one', '/two'):
+        assert f'{folder}:{folder}:ro' in seen

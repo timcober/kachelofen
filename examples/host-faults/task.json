@@ -1,0 +1,23 @@
+{
+  "name": "host-faults",
+  "seeds": [0, 1],
+  "input_variants": [],
+  "required_stages": ["host"],
+  "inputs": {"x": {"dtype": "float32"}},
+  "outputs": {
+    "y": {"dtype": "bfloat16", "host_compare": {
+      "bits": "bf16-widened", "scope": "padded", "logical_shape": [64, 63]
+    }},
+    "z": {"dtype": "float32", "host_compare": {
+      "bits": "float32", "scope": "logical", "logical_shape": [64, 63]
+    }}
+  },
+  "gate": {"max_abs": 0.01},
+  "host_faults": [
+    {"name": "wrong rounding", "replace": "y = x.copy()", "with_text": "y = np.floor(x * 64) / 64", "expect": ["host:bits"]},
+    {"name": "missing tile", "replace": "y = x.copy()", "with_text": "y = x.copy()\n    y[:32, :32] = 0", "expect": ["host:bits", "host:gate"]},
+    {"name": "swapped outputs", "replace": "'y': y, 'z': z", "with_text": "'y': z, 'z': y", "expect": ["host:bits", "host:gate"]},
+    {"name": "wrong row stride", "replace": "z = -x", "with_text": "z = -np.repeat(x[::2], 2, axis=0)", "expect": ["host:bits", "host:gate"]},
+    {"name": "damaged padding", "replace": "y[:, -1] = 0", "with_text": "y[:, -1] = -0.0", "expect": ["host:bits"]}
+  ]
+}

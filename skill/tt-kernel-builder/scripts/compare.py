@@ -29,33 +29,39 @@ def _bf16_ordinal(x):
     return np.where(bits & 0x8000, -(bits & 0x7FFF), bits)
 
 
+class ShapeMismatch(ValueError):
+    """The arrays cannot be compared element by element."""
+
+
 def report(actual, expected, reference=None, sentinel=None, bf16=False):
-    a = np.asarray(actual, np.float64).ravel()
-    e = np.asarray(expected, np.float64).ravel()
+    a = np.asarray(actual, np.float64)
+    e = np.asarray(expected, np.float64)
     if a.shape != e.shape:
-        raise ValueError(f'shape {a.shape} != {e.shape}')
+        raise ShapeMismatch(f'actual shape {a.shape}, expected {e.shape}')
+    if reference is not None and np.shape(reference) != e.shape:
+        raise ShapeMismatch(f'reference shape {np.shape(reference)}, expected {e.shape}')
+    a, e = a.ravel(), e.ravel()
     r = {'n': int(a.size)}
     r['nan_actual'] = int(np.isnan(a).sum())
     r['nan_expected'] = int(np.isnan(e).sum())
     r['posinf_actual'], r['posinf_expected'] = int((a == np.inf).sum()), int((e == np.inf).sum())
     r['neginf_actual'], r['neginf_expected'] = int((a == -np.inf).sum()), int((e == -np.inf).sum())
-    # positions where exactly one side is non-finite are a mismatch, not noise
-    r['nonfinite_mismatch'] = int((np.isfinite(a) != np.isfinite(e)).sum()
-                                  + (np.isnan(a) != np.isnan(e)).sum() // 2)
+    # Count each position once, including opposite infinities and NaN vs infinity.
+    finite = np.isfinite(a) & np.isfinite(e)
+    same = finite | (a == e) | (np.isnan(a) & np.isnan(e))
+    r['nonfinite_mismatch'] = int(np.count_nonzero(~same))
     if sentinel is not None:
         r['sentinel_left'] = int((a == sentinel).sum() - (e == sentinel).sum())
-    d = a - e
-    finite = np.isfinite(d)
-    d = d[finite]
+    af, ef = (a, e) if finite.all() else (a[finite], e[finite])
+    d = af - ef
     r['max_abs'] = float(np.abs(d).max()) if d.size else 0.0
     r['mean_abs'] = float(np.abs(d).mean()) if d.size else 0.0
     r['mean_bias'] = float(d.mean()) if d.size else 0.0
     # A scale error (actual = (1+s) * expected) cancels in mean_bias on
     # zero-mean data; the least-squares slope minus 1 shows it.
-    ef = e[finite]
     den = float(np.dot(ef, ef))
     r['scale_bias'] = float(np.dot(ef, d) / den) if den else 0.0
-    norm = float(np.linalg.norm(e[finite]))
+    norm = float(np.linalg.norm(ef))
     r['rel_l2'] = float(np.linalg.norm(d) / norm) if norm else float(np.linalg.norm(d))
     r['bit_equal'] = bool(np.array_equal(np.asarray(actual, np.float32).view(np.uint32),
                                          np.asarray(expected, np.float32).view(np.uint32)))
@@ -86,7 +92,7 @@ def check(r, max_abs=None, max_rel_l2=None, max_abs_bias=None, max_ulp=None,
         if r.get(f'{s}_actual', 0) != r.get(f'{s}_expected', 0):
             fails.append(f"{s} count {r[f'{s}_actual']} vs {r[f'{s}_expected']}")
     if r.get('nonfinite_mismatch', 0):
-        fails.append(f"{r['nonfinite_mismatch']} elements finite on one side only")
+        fails.append(f"{r['nonfinite_mismatch']} positions differ in nonfinite category")
     if r.get('sentinel_left', 0) > 0:
         fails.append(f"{r['sentinel_left']} elements still hold the sentinel")
     limits = (('max_abs', max_abs), ('rel_l2', max_rel_l2), ('ulp_max', max_ulp),
@@ -116,7 +122,11 @@ def main(argv=None):
     p.add_argument('--max-scale-bias', type=float)
     args = p.parse_args(argv)
     ref = np.load(args.reference) if args.reference else None
-    r = report(np.load(args.actual), np.load(args.expected), ref, args.sentinel, args.bf16)
+    try:
+        r = report(np.load(args.actual), np.load(args.expected), ref, args.sentinel, args.bf16)
+    except ShapeMismatch as exc:
+        print(json.dumps({'gate': 'FAIL', 'failures': [str(exc)]}))
+        return 1
     fails = check(r, args.max_abs, args.max_rel_l2, args.max_abs_bias, args.max_ulp,
                   args.max_error_ratio, args.max_scale_bias)
     r['gate'] = 'PASS' if not fails else 'FAIL'

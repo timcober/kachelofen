@@ -12,7 +12,7 @@ a wrong kernel pass it must compute the right outputs itself (DESIGN.md
 section 3a).
 
 The pipe carries a 32-byte key and then the job as JSON: the mode
-(emulate, device, replay, baseline, speed), the stage, and the output
+(emulate, descriptor, device, replay, baseline, speed), the stage, and the output
 dtypes. The mode is not on the command line, so candidate code does not
 see from argv whether this is the no-kernel replay. Inputs come in
 io_dir/inputs.npz, results go to io_dir/outputs.npz and the signed
@@ -27,6 +27,8 @@ import traceback
 from pathlib import Path
 
 import numpy as np
+
+from . import descriptor
 
 
 def read_job(fd):
@@ -146,7 +148,7 @@ def run_speed(clean, job, cases, arrays, res):
     res['speed'] = {'failures': failures, 'metrics': metrics, 'status': status}
 
 
-MODES = {'emulate': run_emulate, 'device': run_device, 'baseline': run_baseline,
+MODES = {'descriptor': descriptor.record, 'emulate': run_emulate, 'device': run_device, 'baseline': run_baseline,
          'replay': lambda *a: run_device(*a, replay=True), 'speed': run_speed}
 
 

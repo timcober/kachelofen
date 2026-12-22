@@ -22,6 +22,9 @@ a physical chip to measure speed. Run only trusted code. Review the
 [Codex CLI](#openai-codex-cli) · [Compatibility](#agent-compatibility) ·
 [Report a test](https://github.com/timcober/kachelofen/issues/new?template=test-report.md)
 
+[Reproduce the host evaluation](examples/host-faults/README.md) ·
+[Execution boundaries](SECURITY.md)
+
 ## Quick start
 
 The beta application is **Kachelofen 0.1.0**. It bundles the independently
@@ -206,10 +209,72 @@ pass. A static check alone can pass without earning agent credit. If the
 host is the final stage and no emulator ran, the judge reports `incomplete`
 and exits with code 1. Add `candidate/emulate.py` or run the kernel on a
 simulator or device. A host result covers the emulator only.
-The device program can still fail. To compile and test it, use a
+The CLI and Markdown report show candidate test counts and the number
+of output comparisons with numerical results. Each output in each case
+counts once. Shape failures have no numerical result. Inspect the JSON
+for the output name, case and both shapes.
+
+`Kernel execution: unverified` means no kernel stage earned verification.
+A failed stage can still have run the kernel. To compile and test it, use a
 [tt-metal](https://github.com/tenstorrent/tt-metal) build with `ttnn`
 and a matching simulator or chip. Measure speed on a chip.
 Read [Status and limits](#status-and-limits) before judging external code.
+
+### Check a program descriptor on the host
+
+On the workstation, run this from the source tree.
+
+```bash
+python3 -m kachelofen check tasks/square-eltwise \
+  --stages static,host,descriptor
+```
+
+The optional `descriptor` stage records one `generic_op` call on a mock
+11×10 grid. It uses the first seed and assumes contiguous 32×32 tiles
+with unit stride. It supports one or two BF16 or FP32 inputs of the same
+shape and one FP32 output named `y`. The reader, writer and compute
+kernels must use the argument layout in `tasks/square-eltwise`. The judge
+checks core ranges, tile coverage, addresses, start offsets, counts,
+accessors, circular buffers and FP32 unpack modes.
+
+A descriptor pass alone earns `STRUCTURE_ONLY`. The mock cannot see page
+indices inside C++, reproduce a chip's memory layout or measure speed.
+For example, the faulty reader in `residual-add-fp32` builds a valid
+descriptor. Use a simulator or device to check its output.
+
+The coverage summary lists the number of reference cases prepared,
+candidate test counts and distinct test function names. Parameter values
+and paths stay out of the list. Older reports can show `unknown` when
+evidence lacks a count. A skipped stage gives no verification credit.
+
+### Check two output buffers in scalar C++
+
+The [two-output example](examples/two-output) uses a fixed Python
+emulator and a host C++17 model. Run this on the workstation.
+
+```bash
+python3 -m pytest -q tests/test_scalar_replay.py
+```
+
+The writer reads the sum from buffer 16 and the difference from buffer 17.
+Reversing the pushes preserves both results. Swapping the IDs, skipping
+a push or repeating a push fails. This standalone test runs outside
+`kachelofen check`. The judge reports scalar replay as skipped and gives
+no kernel credit for the example.
+
+
+### Choose the execution environment
+
+Use the local demo with the bundled examples you have reviewed. The
+guided setup evaluates your reference immediately. A task can run Python
+from the reference, baseline, tests and candidate on your account.
+
+**Live agent loops can execute generated changes without pausing for
+review.** If you need to approve every edit, skip the loop. Review the
+task and candidate first, then run `kachelofen check` manually. For
+automated trials, use a disposable environment with only the files,
+account access and runtime needed for the trial. Keep private projects
+and production credentials outside it. See [SECURITY.md](SECURITY.md).
 
 ### From a link
 
@@ -516,6 +581,11 @@ from the agent. Review the [sandbox limits](#the-sandbox).
 
 ## The sandbox
 
+The following describes the intended configuration of two optional
+wrappers. Neither applies to the default local demo. The agent wrapper
+and the judge wrapper cover different processes. Confirm effective file,
+network, account and device access in your environment before use.
+
 `contrib/bwrap-agent.sh` wraps the agent in
 [bubblewrap](https://github.com/containers/bubblewrap). The agent sees:
 
@@ -525,8 +595,8 @@ from the agent. Review the [sandbox limits](#the-sandbox).
 - the skill, read-only, with any bundled evaluation cases hidden;
 - the login file of its CLI.
 
-It does not see your home folder, your repositories, your other projects,
-your settings or your own other skills. Skills that ship with the agent's
+Keep your home folder, other repositories and personal settings outside
+the mounted folders. Skills that ship with the agent's
 CLI or come with its account stay visible (Claude Code has no switch that
 keeps only one skill); the transcript records every skill the agent loads.
 
@@ -567,8 +637,8 @@ check BF16 exactness, and estimate a roofline. Its evaluation cases live in
   skill's text from official sources only, not yet in the judge's runs.
 - The speed stage and team batches have run on one Blackhole chip.
   Multi-chip judging remains untested.
-- The judge is built to catch an agent that cheats. It is not a security
-  boundary against hostile code: run the judge in a container. Python 3.10
+- Use only trusted inputs. The judge checks results. A container alone
+  does not establish that a workflow can handle hostile code. Python 3.10
   and 3.11 report no thread starts, so the audit is weaker there.
 - Install from the repository (`pip install -e .`): the judge reads the
   skill's scripts from the source tree.

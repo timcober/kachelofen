@@ -1,0 +1,80 @@
+{
+  "task": "host-faults",
+  "seeds": [
+    0,
+    1
+  ],
+  "kachelofen": "0.1.0",
+  "python": "3.12.12",
+  "numpy": "2.5.5",
+  "files": {
+    "candidate/emulate.py": "373d764ba1ad48ca2506e2cd5ecec7cbe1e0d46cf2421d929f977627a9f3ae03",
+    "candidate/tests/test_shape.py": "57a6f5d4ac82110b829417a378484b822e3f060bea16cb7e866acd6dcbca9e63",
+    "reference.py": "09e2f125cfc9ba1388cdbaa36004302f480c30686aafd075c37bea1f2bf41ef5",
+    "task.json": "13f3a13df5221d4e1afa22863a270dec315d8f5221a101a2f94e784511c7fdef"
+  },
+  "control": "pass",
+  "trials": [
+    {
+      "name": "wrong rounding",
+      "expected": [
+        "host:bits"
+      ],
+      "observed": [
+        "host:bits"
+      ],
+      "result": "caught",
+      "sha256": "32f31bca3517d8aada6efe35906a964bbb8d9f2d3ab5686332ae9d7bcbc399ba"
+    },
+    {
+      "name": "missing tile",
+      "expected": [
+        "host:bits",
+        "host:gate"
+      ],
+      "observed": [
+        "host:bits",
+        "host:gate"
+      ],
+      "result": "caught",
+      "sha256": "63ed9efdf442928919fc1ac645eb853879b80c5a212c42fc95f0a4833cb77824"
+    },
+    {
+      "name": "swapped outputs",
+      "expected": [
+        "host:bits",
+        "host:gate"
+      ],
+      "observed": [
+        "host:bits",
+        "host:gate"
+      ],
+      "result": "caught",
+      "sha256": "e21bf2e95db5b5e47d24ee8f79cffdbdd4259b92d80635a8967292d4cb9f207c"
+    },
+    {
+      "name": "wrong row stride",
+      "expected": [
+        "host:bits",
+        "host:gate"
+      ],
+      "observed": [
+        "host:bits",
+        "host:gate"
+      ],
+      "result": "caught",
+      "sha256": "abe0b06d087c33febe3c16ca44d132da13dcea22c4f666078d38df821f60bc29"
+    },
+    {
+      "name": "damaged padding",
+      "expected": [
+        "host:bits"
+      ],
+      "observed": [
+        "host:bits"
+      ],
+      "result": "caught",
+      "sha256": "f5273e4e74911ebdcb239fe72fdfdfeb9bf3c25d14c956cdd6fae1167d9e7437"
+    }
+  ]
+}

@@ -4,71 +4,23 @@ A recording mock of the ttnn descriptor API runs each kernel's `run()` and
 checks the program it builds: every tile is read and written exactly once,
 the runtime-argument layout matches the kernels' get_arg_val order, the
 compile-time arguments are [BLOCK] + each input's accessor arguments, every
-reader block divides its CB, and FP32 input CBs unpack to Dst in FP32. The
-judge's host stage does not run this code; the simulator would be the first
-to see a fault here.
+reader block divides its CB, and FP32 input CBs unpack to Dst in FP32. The optional
+descriptor stage uses the same recording mock.
 """
 import importlib.util
 import json
+import shutil
 import sys
-import types
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from kachelofen import check
+from kachelofen.descriptor import GRID, device, mock_ttnn, tensor
+from kachelofen.descriptor import Obj as Obj  # re-export for task program tests
+
 TASKS = Path(__file__).resolve().parents[1] / 'tasks'
-GRID = (11, 10)           # libttsim_bh grid (skill reference simulator.md)
-
-
-class Obj:
-    def __init__(self, **kw):
-        self.__dict__.update(kw)
-
-
-def mock_ttnn():
-    t = types.ModuleType('ttnn')
-    t.bfloat16, t.float32, t.TILE_LAYOUT = 'bfloat16', 'float32', 'TILE'
-    t.CoreCoord = lambda x, y: (x, y)
-    t.CoreRange = lambda a, b: (a, b)
-    t.CoreRangeSet = lambda ranges: list(ranges)
-    t.CBFormatDescriptor = lambda **kw: Obj(**kw)
-    t.CBDescriptor = lambda **kw: Obj(**kw)
-    t.MathFidelity = Obj(HiFi4='HiFi4')
-    t.UnpackToDestMode = Obj(Default='Default', UnpackToDestFp32='UnpackToDestFp32')
-    t.ComputeConfigDescriptor = lambda **kw: Obj(kind='compute', **kw)
-    t.ReaderConfigDescriptor = lambda: Obj(kind='reader')
-    t.WriterConfigDescriptor = lambda: Obj(kind='writer')
-    t.RuntimeArgs = lambda: defaultdict(dict)
-    kd = lambda **kw: Obj(**kw)  # noqa: E731
-    kd.SourceType = Obj(SOURCE_CODE='SOURCE_CODE')
-    t.KernelDescriptor = kd
-    t.ProgramDescriptor = lambda **kw: Obj(**kw)
-
-    class TAA:
-        def __init__(self, tensor):
-            self.tensor = tensor
-
-        def get_compile_time_args(self):
-            return [f'acc:{self.tensor.name}:0', f'acc:{self.tensor.name}:1']
-    t.TensorAccessorArgs = TAA
-    t.calls = []
-
-    def generic_op(io, program):
-        t.calls.append((io, program))
-        return io[-1]
-    t.generic_op = generic_op
-    return t
-
-
-def tensor(name, dtype, shape, addr):
-    return Obj(name=name, dtype=dtype, layout='TILE', padded_shape=list(shape),
-               buffer_address=lambda: addr)
-
-
-def device():
-    return Obj(compute_with_storage_grid_size=lambda: Obj(x=GRID[0], y=GRID[1]))
 
 
 def load(path):
@@ -193,3 +145,16 @@ def test_fix_task_fault_is_only_the_page_index():
     assert c.COMPUTE == f.COMPUTE and c.WRITER == f.WRITER and c.BLOCK == f.BLOCK
     assert c.READER.replace('start + i,', 'start + t + i,') == f.READER
     assert c.READER.count('start + i,') == 2
+
+
+@pytest.mark.parametrize('task,sub', PROGRAMS)
+def test_judge_descriptor_stage(task, sub, tmp_path):
+    root = TASKS / task
+    for name in ('task.json', 'reference.py'):
+        shutil.copy(root / name, tmp_path)
+    shutil.copytree(root / sub, tmp_path / 'candidate')
+    ev = check.check(tmp_path, stages=['descriptor'])
+    assert ev['verdict'] == 'pass', check.summary(ev)
+    assert ev['verification'] == 'STRUCTURE_ONLY'
+    metrics = ev['stages'][0]['metrics']
+    assert metrics['tiles'] >= metrics['cores'] > 0

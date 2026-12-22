@@ -280,3 +280,38 @@ def test_timing_summary_rejects_change_inside_old_to_old_drift():
     assert r['problems'] and 'drift' in r['problems'][0]
     times['old2'] = [list(1.001 + rng.normal(0, 1e-4, 50)) for _ in range(3)]
     assert timing_summary.compare(times, 'old', 'new', 'old2')['problems'] == []
+
+
+@pytest.mark.parametrize('actual,expected', [
+    (np.arange(6).reshape(3, 2), np.arange(6).reshape(2, 3)),
+    (np.array(1.), np.array([1.])),
+])
+def test_compare_shape(actual, expected):
+    with pytest.raises(ValueError, match='shape'):
+        compare.report(actual, expected)
+    assert compare.check(compare.report(actual, actual)) == []
+
+
+@pytest.mark.parametrize('actual', [
+    [-np.inf, np.inf, np.nan, 1.],
+    [np.nan, -np.inf, np.inf, 1.],
+    [np.inf, -np.inf, 1., np.nan],
+])
+def test_nonfinite_positions(actual):
+    expected = [np.inf, -np.inf, np.nan, 1.]
+    with np.errstate(invalid='raise'):
+        assert compare.check(compare.report(expected, expected)) == []
+        rep = compare.report(actual, expected)
+    assert rep['nonfinite_mismatch'] == 2 and compare.check(rep)
+
+
+def test_compare_shape_cli(tmp_path, capsys):
+    a, b = tmp_path / 'actual.npy', tmp_path / 'expected.npy'
+    np.save(a, np.ones((3, 2)))
+    np.save(b, np.ones((2, 3)))
+    assert compare.main([str(a), str(b)]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result['gate'] == 'FAIL'
+    assert all(shape in result['failures'][0] for shape in ('(3, 2)', '(2, 3)'))
+    with pytest.raises(compare.ShapeMismatch, match='reference shape'):
+        compare.report(np.ones(6), np.ones(6), reference=np.ones((2, 3)))

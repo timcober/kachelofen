@@ -30,7 +30,18 @@ def load(path, name):
     return mod
 
 
-FIRST_ERROR = re.compile(r'^.*\berror\b.*$', re.IGNORECASE | re.MULTILINE)
+COMPILER_ERROR = re.compile(r'^.*?:\d+(?::\d+)?:\s*(?:fatal )?error:.*$', re.I | re.M)
+EXCEPTION = re.compile(r'^(?:[\w.]+(?:Error|Exception)|Exception|KeyboardInterrupt):.*$', re.M)
+FIRST_ERROR = re.compile(r'^.*\berror\b.*$', re.I | re.M)
+
+
+def diagnostic(msg):
+    """Prefer a compiler location or the final Python exception over build flags."""
+    compiler = COMPILER_ERROR.search(msg)
+    if compiler:
+        return compiler
+    exceptions = list(EXCEPTION.finditer(msg))
+    return exceptions[-1] if exceptions else FIRST_ERROR.search(msg)
 
 
 def cut(msg, limit=2000):
@@ -40,12 +51,12 @@ def cut(msg, limit=2000):
     msg = str(msg)
     if len(msg) <= limit:
         return msg
-    m = FIRST_ERROR.search(msg)
+    m = diagnostic(msg)
     if m is None or m.end() <= limit:
         return msg[:limit]
     line = m.group(0)[:limit // 2]
-    tail = '\n... first error line: ' + line
-    return msg[:limit - len(tail)] + tail
+    tail = '\n... first error line:\n' + line
+    return msg[:max(0, limit - len(tail))] + tail[:limit]
 
 
 def fail(cls, msg):
@@ -181,15 +192,18 @@ def stage_host(clean, task, spawn):
         failures.append(fail('host:no-tests', 'candidate/tests has no test_*.py'))
     else:
         try:
-            p = subprocess.run([sys.executable, '-B', '-m', 'pytest', '-q', '-rs',
+            p = subprocess.run([sys.executable, '-B', '-m', 'pytest', '-v', '--no-header', '--tb=short', '-rs',
                                 '-p', 'no:cacheprovider', str(tests)],
                                cwd=clean, env=spawn.env, capture_output=True, text=True,
                                timeout=spawn.left())
         except subprocess.TimeoutExpired as e:
             spawn.timed_out(e)
         tail = p.stdout.strip().splitlines()[-1:] or ['']
-        counts = {k: int(n) for n, k in re.findall(r'(\d+) (passed|failed|skipped|error)', tail[0])}
+        counts = {k: int(n) for n, k in re.findall(r'(\d+) (passed|failed|skipped|error|xfailed|xpassed)', tail[0])}
         metrics['own_tests'] = counts
+        # Only expose test function names, never file paths or parameter values.
+        metrics['test_names'] = sorted(set(re.findall(
+            r'^.*?\.py::(?:\w+::)*(test\w*)\b.*? (?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b', p.stdout, re.M)))
         if p.returncode != 0 or counts.get('passed', 0) == 0:
             failures.append(fail('host:own-tests',
                                  f'exit {p.returncode}: ' + '\n'.join(p.stdout.splitlines()[-15:])))
@@ -198,6 +212,7 @@ def stage_host(clean, task, spawn):
         compare = load(COMPARE, 'compare')
         ref = load(clean / 'reference.py', 'reference')
         runs = [(label, x, ref.reference(**x)) for label, x in cases(ref, task)]
+        metrics['reference_cases'] = len(runs)
         res, got = spawn('emulate', [x for _, x, _ in runs], outputs=list(task['outputs']))
         failures += res.get('audit', [])
         if 'error' in res:
@@ -209,12 +224,37 @@ def stage_host(clean, task, spawn):
         metrics['emulation'] = {}
         for i, (label, inputs, want) in enumerate(runs):
             for name in task['outputs']:
-                rep = compare.report(got[f'{i}/{name}'], want[name])
-                metrics['emulation'][f'{name}/{case_key(label)}'] = {
-                    k: rep[k] for k in ('rel_l2', 'max_abs')}
+                actual, expected = got[f'{i}/{name}'], want[name]
+                detail = {}
+                output = task['outputs'][name]
+                if 'host_compare' in output:
+                    from . import host_compare
+                    try:
+                        actual, expected = host_compare.prepare(output, actual, expected, detail)
+                    except host_compare.MissingPadding as exc:
+                        failures.append(fail('host:padding-unavailable', f'{name}, {label}: {exc}'))
+                        continue
+                    except ValueError as exc:
+                        failures.append(fail('host:contract', f'{name}, {label}: {exc}'))
+                        continue
+                    if detail.get('different_words'):
+                        failures.append(fail('host:bits', f"{name}, {label}: {detail['different_words']} "
+                                             f"words differ, first at {detail['first_difference']}"))
+                try:
+                    rep = compare.report(actual, expected)
+                except compare.ShapeMismatch as exc:
+                    failures.append(fail('host:shape', f'{name}, {label}: {exc}'))
+                    continue
+                detail.update(rel_l2=rep['rel_l2'], max_abs=rep['max_abs'])
+                metrics['emulation'][f'{name}/{case_key(label)}'] = detail
                 for f in gate_failures(compare, rep, task['gate'], 'host'):
                     f['message'] += f' (emulation, {name}, {label})'
                     failures.append(f)
+    elif any('host_compare' in output for output in task['outputs'].values()):
+        failures.append(fail('host:missing-emulation', 'host_compare requires candidate/emulate.py'))
+    if failures and all(f['class'] in ('host:padding-unavailable', 'host:missing-emulation')
+                        for f in failures):
+        return failures, metrics, 'incomplete'
     return failures, metrics, None
 
 
@@ -326,6 +366,7 @@ def stage_device(clean, task, kind, spawn):
     allowed = task.get('allowed_ttnn', [])
     # every reference before the candidate runs
     runs = [(label, x, ref.reference(**x)) for label, x in cases(ref, task)]
+    metrics['reference_cases'] = len(runs)
     job = {'inputs': {k: v['dtype'] for k, v in task['inputs'].items()},
            'outputs': {k: v['dtype'] for k, v in task['outputs'].items()},
            'shapes': [{k: list(np.shape(w[k])) for k in task['outputs']} for _, _, w in runs],
@@ -355,7 +396,11 @@ def stage_device(clean, task, kind, spawn):
             continue
         label, _, want = runs[i]
         for k in task['outputs']:
-            rep = compare.report(got[f'{i}/{k}'], want[k], sentinel=stored(got, i, k))
+            try:
+                rep = compare.report(got[f'{i}/{k}'], want[k], sentinel=stored(got, i, k))
+            except compare.ShapeMismatch as exc:
+                failures.append(fail(f'{kind}:shape', f'{k}, {label}: {exc}'))
+                continue
             key = f'{k}/{case_key(label)}'
             metrics[key] = {m: rep[m] for m in ('rel_l2', 'max_abs', 'scale_bias')}
             # equal digests: the same bits, e.g. on the simulator and on a chip
@@ -375,7 +420,13 @@ def stage_device(clean, task, kind, spawn):
             lim = gate.get('max_error_ratio')
             for i, (label, inputs, want) in enumerate(runs[:ran]):
                 for k in task['outputs']:
-                    r2 = compare.report(got[f'{i}/{k}'], bgot[f'{i}/{k}'], reference=want[k])
+                    if f'{k}/{case_key(label)}' not in metrics:
+                        continue
+                    try:
+                        r2 = compare.report(got[f'{i}/{k}'], bgot[f'{i}/{k}'], reference=want[k])
+                    except compare.ShapeMismatch as exc:
+                        failures.append(fail(f'{kind}:shape', f'baseline, {k}, {label}: {exc}'))
+                        continue
                     metrics[f'{k}/{case_key(label)}']['error_ratio_vs_baseline'] = r2['error_ratio']
                     if lim is not None and r2['error_ratio'] > lim:
                         failures.append(fail(f'{kind}:gate',
@@ -486,8 +537,12 @@ def stage_speed(clean, task):
             out = io[1] if arm == 'candidate' else ret
             msgs = []
             for k in task['outputs']:
-                rep = compare.report(dev.get(out[k]), io[2][k],
-                                     sentinel=sent[k] if arm == 'candidate' else None)
+                try:
+                    rep = compare.report(dev.get(out[k]), io[2][k],
+                                         sentinel=sent[k] if arm == 'candidate' else None)
+                except compare.ShapeMismatch as exc:
+                    msgs.append(f'{k}: {exc}')
+                    continue
                 msgs += [f'{k}: {f}' for f in compare.check(
                     rep, max_abs=gate.get('max_abs'), max_rel_l2=gate.get('max_rel_l2'),
                     max_abs_bias=gate.get('max_abs_bias'),

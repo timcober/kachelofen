@@ -41,16 +41,29 @@ fi
 # plus the build, caches, link farm and JIT cache below. Use it when the
 # candidate comes from an agent: its tests run in here.
 contain=()
+a=("$@"); rw=(); ro=()
+for ((i = 0; i < ${#a[@]}; i++)); do
+  arg=${a[i]}
+  case "$arg" in
+    --) break ;;
+    check) (( i == 0 )) || continue ;;  # a script may take "check" as data
+    --frozen|--path|--out) ;;
+    *) continue ;;
+  esac
+  path=${a[i+1]:-}
+  if [[ -z "$path" || "$path" == -* ]]; then
+    echo "usage: $arg requires a path" >&2
+    exit 2
+  fi
+  if [[ "$arg" == --out ]]; then
+    rw+=("$(dirname "$path")")
+  else
+    ro+=("$path")
+  fi
+  ((i += 1))
+done
 if [[ "${KACHELOFEN_CONTAIN:-0}" == 1 ]]; then
   contain=(--containall)
-  a=("$@"); rw=(); ro=(); seen=
-  for ((i = 0; i < ${#a[@]}; i++)); do
-    case "${a[$i]}" in
-      check) if [[ -z "$seen" ]]; then seen=1; ro+=("${a[$((i + 1))]}"); fi ;;
-      --frozen|--path) ro+=("${a[$((i + 1))]}") ;;
-      --out) rw+=("$(dirname "${a[$((i + 1))]}")") ;;
-    esac
-  done
   for d in "${rw[@]}" "${ro[@]}"; do
     [[ "$d" == /* ]] || { echo "KACHELOFEN_CONTAIN needs absolute paths: $d" >&2; exit 2; }
   done

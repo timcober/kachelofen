@@ -60,6 +60,13 @@ def lint(task_dir):
     x0, x1 = ref.make_inputs(s0), ref.make_inputs(s1)
     y0, y1 = ref.reference(**x0), ref.reference(**x1)
     for k in task['outputs']:
+        output = task['outputs'][k]
+        if 'host_compare' in output:
+            from . import host_compare
+            try:
+                host_compare.extent(output, y0[k])
+            except ValueError as exc:
+                problems.append(f'{k}: {exc}')
         y = np.asarray(y0[k], np.float64)
         if not np.isfinite(y).all():
             problems.append(f'{k}: reference output not finite (seed {s0})')

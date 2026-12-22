@@ -462,7 +462,137 @@ def test_level_when_speed_fails_or_passes():
     speed = {'stage': 'speed', 'status': 'fail', 'metrics': {'speedup': 0.9}}
     ev = {'stages': [device, speed]}
     assert check.verification(ev) == 'DEVICE_VERIFIED'
+    assert 'Kernel execution: device' in check.coverage(ev)
     speed.update(status='pass', metrics={'speedup': 1.2})
     assert check.verification(ev) == 'PERFORMANCE_VERIFIED'
     ev['stages'].append({'stage': 'integrity', 'status': 'fail'})
     assert check.verification(ev) == 'UNVERIFIED'
+
+
+def test_wrong_shape_fails_host_with_context(tmp_path):
+    emu = EMULATE.replace('2.0 * x', '(2.0 * x).reshape(3, 2)')
+    own = OWN_TEST.replace('np.ones(3)', 'np.ones(6)').replace('.tolist() == [2, 2, 2]', '.ravel().tolist() == [2] * 6')
+    task = make_task(tmp_path, emulate=emu, own_test=own)
+    (task / 'reference.py').write_text(REFERENCE.replace('(32, 64)', '(2, 3)'))
+    ev = check.check(task)
+    assert ev['verdict'] == 'fail' and classes(ev) == {'host:shape'}
+    assert ev['stages'][0]['status'] == 'fail'
+    assert all(s in ev['failures'][0]['message'] for s in ('y', 'seed 0', '(3, 2)', '(2, 3)'))
+
+
+def test_host_coverage_with_wrong_kernel(tmp_path):
+    ev = check.check(make_task(tmp_path, kernel=KERNEL.replace('2.0 * x', '3.0 * x')))
+    assert ev['verification'] == 'HOST_VERIFIED'
+    for text in (check.summary(ev), check.markdown(ev)):
+        assert 'Candidate tests: 1 passed' in text
+        assert 'Emulator comparisons: 5' in text
+        assert 'Kernel execution: unverified' in text
+
+
+def test_compiler_flags_do_not_hide_first_diagnostic():
+    from kachelofen import stages
+    line = 'op.cpp:9:3: error: missing declaration'
+    msg = 'g++ -Wno-error=deprecated-declarations\n' + 'progress\n' * 400 + line + '\nx.h:2: error: later'
+    short = stages.cut(msg)
+    assert line in short and len(short) <= 2000
+
+
+def test_traceback_cause_before_cleanup():
+    from kachelofen import stages
+    cause = 'ValueError: incorrect output dtype'
+    msg = 'g++ -Wno-error\nTraceback (most recent call last):\n' + '  frame\n' * 400 + cause + '\nClosing device'
+    failure = stages.fail('host:error', msg)
+    ev = dict(task='toy', verdict='fail', kachelofen='test', python='3',
+              stages=[dict(stage='host', status='fail', seconds=1, metrics={}, failures=[failure])])
+    assert cause in check.summary(ev)
+    assert cause not in check.markdown(ev)
+
+
+def test_markdown_speed_after_stage_table():
+    ev = dict(task='toy', verdict='fail', kachelofen='test', python='3', stages=[
+        dict(stage='speed', status='pass', seconds=1, metrics={'speedup': 1.5}, failures=[]),
+        dict(stage='integrity', status='fail', seconds=0, metrics={}, failures=[{'class': 'changed'}])])
+    md = check.markdown(ev)
+    assert '| speed | pass | 1 |  |\n| integrity | fail |' in md
+    assert md.index('Measured speedup') > md.index('| integrity |')
+    ev['stages'].pop(0)
+    assert 'Measured speedup' not in check.markdown(ev)
+
+
+@pytest.mark.parametrize('stage, failure', [('device', 'device:shape'), ('speed', 'speed:wrong-output')])
+def test_wrong_shape_baseline(tmp_path, stage, failure):
+    task = speed_task(tmp_path, KERNEL)
+    (task / 'baseline.py').write_text('''import ttnn
+def run(device, inputs):
+    y = ttnn.add(inputs["x"], inputs["x"])
+    y.data = y.data.reshape(64, 32)
+    return {"y": y}
+''')
+    ev = check.check(task, stages=[stage], extra_path=[FAKE])
+    assert failure in classes(ev), check.summary(ev)
+    assert '(64, 32)' in check.summary(ev)
+
+
+def test_coverage_separates_host_checks_and_skipped_stages(tmp_path):
+    task = make_task(tmp_path, emulate=EMULATE.replace('2.0', '(3 if x.ndim == 2 else 2)'))
+    ev = check.check(task, stages=['host', 'sim'])
+    for text in (check.summary(ev), check.markdown(ev)):
+        assert 'Reference cases: 5' in text
+        assert 'Candidate tests: 1 passed' in text and 'test_doubles' in text
+        assert 'Emulator: fail' in text
+        assert 'Descriptor: skipped' in text and 'Scalar C++ replay: skipped' in text
+        assert 'Simulator: skipped' in text and 'Device: skipped' in text
+        assert 'Performance: skipped' in text
+
+
+def test_coverage_unavailable_and_legacy_evidence(tmp_path, monkeypatch):
+    monkeypatch.delenv('TT_METAL_SIMULATOR', raising=False)
+    ev = check.check(make_task(tmp_path), stages=['host', 'sim'])
+    assert 'Simulator: unavailable' in check.summary(ev)
+    assert 'HOST_VERIFIED' in check.markdown(ev)
+    ev['stages'][0]['metrics'] = {'emulation': {'y/0': {}}, 'own_tests': {'passed': 1}}
+    assert 'Reference cases: unknown' in check.markdown(ev)
+
+
+def test_descriptor_control_and_faults(tmp_path):
+    task = tmp_path / 'work'
+    shutil.copytree(check.ROOT / 'tasks/square-eltwise', task)
+    kernel = task / 'candidate/kernel.py'
+    source = kernel.read_text()
+    ev = check.check(task, stages=['host', 'descriptor'])
+    assert ev['verdict'] == 'pass', check.summary(ev)
+    assert ev['verification'] == 'HOST_VERIFIED'
+    assert 'Descriptor: pass' in check.markdown(ev)
+    assert '11x10' in check.summary(ev) and 'Kernel execution: unverified' in check.summary(ev)
+    for old, new, reason in [
+            ('count = base +', 'count = base - 1 +', 'coverage'),
+            ('out.buffer_address(), count, start', 'out.buffer_address(), count, start + 1', 'writer'),
+            ('IN_PAGES = 2 * BLOCK', 'IN_PAGES = 0', 'buffer'),
+            ('max_cores=1)', 'max_cores=2)', None)]:
+        assert old in source
+        kernel.write_text(source.replace(old, new))
+        result = check.check(task, stages=['descriptor'])
+        if reason:
+            assert 'descriptor:contract' in classes(result), check.summary(result)
+            assert reason in check.summary(result)
+        else:
+            assert result['verification'] == 'STRUCTURE_ONLY'
+
+
+def test_descriptor_unsupported_task(tmp_path):
+    ev = check.check(make_task(tmp_path), stages=['descriptor'])
+    assert 'Descriptor: unavailable' in check.summary(ev)
+    assert ev['verdict'] == 'fail'
+
+
+def test_coverage_reports_skipped_test_names_and_emulator_pass(tmp_path):
+    own = '''import pytest
+@pytest.mark.skip(reason="driver unavailable")
+def test_needs_driver(): pass
+'''
+    ev = check.check(make_task(tmp_path, own_test=own))
+    assert ev['verdict'] == 'fail'
+    text = check.markdown(ev)
+    assert 'Candidate tests: 1 skipped (test_needs_driver)' in text
+    assert 'Emulator: pass' in text
+    assert 'driver unavailable' not in text
